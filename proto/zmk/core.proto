@@ -264,4 +264,8 @@ message RemoteTypeStatus {
     uint32 profile = 17;
     uint32 steps_total = 18;
     uint32 steps_typed = 19;
+
+    // How long a key is held, in milliseconds, on average. Together with the pauses it
+    // gives the typing speed. Zero from firmware older than this field.
+    uint32 tap_ms = 20;
 }
