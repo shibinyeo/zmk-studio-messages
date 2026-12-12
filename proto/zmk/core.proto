@@ -28,8 +28,8 @@ message Request {
         MacroCommitRequest macro_commit = 104;
         MacroSlotRequest macro_clear = 105;
 
-        // Remote typing (zmk-editable-macros module): type text on a Bluetooth host while
-        // this connection is over USB. See the section at the end of this file.
+        // Remote typing (zmk-editable-macros module): type text on another of the keyboard's
+        // hosts than the one this connection is with. See the section at the end of this file.
         //
         // remote_type_get_status doubles as the feature probe and is a plain bool for the
         // same reason as macro_get_info. Clients must not send any other remote typing
@@ -161,21 +161,28 @@ message MacroResult {
 // ---------------------------------------------------------------------------------------
 // Remote typing
 //
-// The keyboard types a text on one of its Bluetooth hosts, on request from a client that
-// is connected over USB. One job at a time:
+// The keyboard types a text on another host than the client's: on one of its Bluetooth
+// hosts when the client is connected over USB, or on its USB host when the client is
+// connected over Bluetooth (RemoteTypeStatus.routes says which of these the firmware
+// can do). One job at a time:
 //
 //   1. remote_type_write requests carry the text as steps (the same 32-bit key taps as
 //      macros), the first at offset 0 and each later one starting where the previous
 //      ended. The steps are held in RAM only and are never stored.
-//   2. remote_type_start names the Bluetooth profile and the total step count. The
-//      keyboard refuses unless that profile has a host paired and its own output is USB.
-//   3. If the keyboard requires it, it waits for its confirm key. Then it selects the
-//      profile, waits for that host to connect, makes Bluetooth the output, types the
-//      steps with random pauses, and puts the profile and the output back as they were.
-//      It puts them back whatever happens: a timeout, a lost connection, a cancel.
+//   2. remote_type_start names the target and the total step count. For a Bluetooth
+//      profile the keyboard refuses unless that profile has a host paired and its own
+//      output is USB; for the USB host, unless one is connected and its own output is
+//      Bluetooth.
+//   3. If the keyboard requires it, it waits for its confirm key. Then it makes the
+//      target its output (for a profile: selects it and waits for that host to connect),
+//      types the steps with random pauses, and puts the output and the profile back as
+//      they were. It puts them back whatever happens: a timeout, a lost connection, a
+//      cancel.
 //
-// While Bluetooth is the output the keyboard does not answer on USB, so a client learns
-// the outcome from remote_type_get_status once the output is back.
+// ZMK answers Studio only on the output in use, so while the keyboard types the client
+// gets no answers. A request sent over USB in that time is answered once the output is
+// back; one sent over Bluetooth is dropped. Either way a client learns the outcome from
+// remote_type_get_status afterwards.
 //
 // As with macros, requests contain only varint fields.
 // ---------------------------------------------------------------------------------------
@@ -205,6 +212,19 @@ enum RemoteTypeCode {
     REMOTE_TYPE_ERR_CONNECT_TIMEOUT = 10;
     // The host disconnected, or the output was changed, while typing. Typing stopped.
     REMOTE_TYPE_ERR_OUTPUT_LOST = 11;
+
+    // Refusals of remote_type_start, continued.
+    // The target is the USB host, and no USB host is connected.
+    REMOTE_TYPE_ERR_NO_USB_HOST = 12;
+    // The target is where the keyboard's output already is: the client's own machine.
+    REMOTE_TYPE_ERR_SAME_OUTPUT = 13;
+}
+
+enum RemoteTypeTarget {
+    // The host of the Bluetooth profile in RemoteTypeStartRequest.profile.
+    REMOTE_TYPE_TARGET_BLE_PROFILE = 0;
+    // The host on the USB cable.
+    REMOTE_TYPE_TARGET_USB = 1;
 }
 
 enum RemoteTypeState {
@@ -222,12 +242,16 @@ message RemoteTypeWriteRequest {
 }
 
 message RemoteTypeStartRequest {
-    // Bluetooth profile to type on, counted from 0 as `&bt BT_SEL` counts them.
+    // Bluetooth profile to type on, counted from 0 as `&bt BT_SEL` counts them. Not used
+    // when the target is the USB host.
     uint32 profile = 1;
     uint32 step_count = 2;
     // Shortest and longest pause between two keys. Zero means the keyboard's default.
     uint32 min_delay_ms = 3;
     uint32 max_delay_ms = 4;
+    // Send only what RemoteTypeStatus.routes allows: firmware from before this field
+    // reads every request as one for a Bluetooth profile.
+    RemoteTypeTarget target = 5;
 }
 
 // Wrapped in a message so that a reply is distinguishable from no reply when the code
@@ -268,4 +292,15 @@ message RemoteTypeStatus {
     // How long a key is held, in milliseconds, on average. Together with the pauses it
     // gives the typing speed. Zero from firmware older than this field.
     uint32 tap_ms = 20;
+
+    // A USB host is connected and takes key reports.
+    bool usb_host_connected = 21;
+    // Target of the job in progress, or of the last one.
+    RemoteTypeTarget target = 22;
+    // What this firmware can do, as bits. Zero from firmware older than this field,
+    // which can do the first only.
+    //   1: client on USB, typing on a Bluetooth profile
+    //   2: client on Bluetooth, typing on the USB host
+    //   4: client on Bluetooth, typing on another Bluetooth profile
+    uint32 routes = 23;
 }
