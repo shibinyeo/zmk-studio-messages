@@ -162,17 +162,17 @@ message MacroResult {
 // Remote typing
 //
 // The keyboard types a text on another host than the client's: on one of its Bluetooth
-// hosts when the client is connected over USB, or on its USB host when the client is
-// connected over Bluetooth (RemoteTypeStatus.routes says which of these the firmware
-// can do). One job at a time:
+// hosts when the client is connected over USB; on its USB host, or on the host of
+// another Bluetooth profile, when the client is connected over Bluetooth
+// (RemoteTypeStatus.routes says which of these the firmware can do). One job at a time:
 //
 //   1. remote_type_write requests carry the text as steps (the same 32-bit key taps as
 //      macros), the first at offset 0 and each later one starting where the previous
 //      ended. The steps are held in RAM only and are never stored.
 //   2. remote_type_start names the target and the total step count. For a Bluetooth
-//      profile the keyboard refuses unless that profile has a host paired and its own
-//      output is USB; for the USB host, unless one is connected and its own output is
-//      Bluetooth.
+//      profile the keyboard refuses unless that profile has a host paired and is not
+//      where its output already is; for the USB host, unless one is connected and its
+//      own output is Bluetooth.
 //   3. If the keyboard requires it, it waits for its confirm key. Then it makes the
 //      target its output (for a profile: selects it and waits for that host to connect),
 //      types the steps with random pauses, and puts the output and the profile back as
@@ -181,8 +181,9 @@ message MacroResult {
 //
 // ZMK answers Studio only on the output in use, so while the keyboard types the client
 // gets no answers. A request sent over USB in that time is answered once the output is
-// back; one sent over Bluetooth is dropped. Either way a client learns the outcome from
-// remote_type_get_status afterwards.
+// back; one sent over Bluetooth is dropped (from one profile to another, from the
+// moment the job leaves the client's profile). Either way a client learns the outcome
+// from remote_type_get_status afterwards.
 //
 // As with macros, requests contain only varint fields.
 // ---------------------------------------------------------------------------------------
@@ -200,7 +201,8 @@ enum RemoteTypeCode {
     REMOTE_TYPE_ERR_INVALID_PROFILE = 5;
     // No host is paired on that profile.
     REMOTE_TYPE_ERR_NOT_PAIRED = 6;
-    // The keyboard's output is not USB.
+    // The keyboard's output is not USB, and this firmware can type on a profile only
+    // from USB (see RemoteTypeStatus.routes).
     REMOTE_TYPE_ERR_NOT_USB = 7;
 
     // Outcomes of a job that was accepted, reported in RemoteTypeStatus.last_result.
