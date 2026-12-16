@@ -173,7 +173,8 @@ message MacroResult {
 //      profile the keyboard refuses unless that profile has a host paired and is not
 //      where its output already is; for the USB host, unless one is connected and its
 //      own output is Bluetooth.
-//   3. If the keyboard requires it, it waits for its confirm key. Then it makes the
+//   3. If the keyboard requires it, it waits for its confirm key, unless a typing
+//      session is open (RemoteTypeStatus.session_open). Then it makes the
 //      target its output (for a profile: selects it and waits for that host to connect),
 //      types the steps with random pauses, and puts the output and the profile back as
 //      they were. It puts them back whatever happens: a timeout, a lost connection, a
@@ -305,4 +306,13 @@ message RemoteTypeStatus {
     //   2: client on Bluetooth, typing on the USB host
     //   4: client on Bluetooth, typing on another Bluetooth profile
     uint32 routes = 23;
+
+    // A typing session is open. The session key on the keyboard opens one and closes
+    // it; nothing a client sends can open one. While it is open, a job starts without
+    // the confirm key. False from firmware older than this field or built without
+    // sessions.
+    bool session_open = 24;
+    // Seconds until the open session closes by itself. Zero when it stays open until
+    // the session key is pressed again, and when no session is open.
+    uint32 session_remaining_s = 25;
 }
